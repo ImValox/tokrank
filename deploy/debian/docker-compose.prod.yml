@@ -1,0 +1,38 @@
+services:
+  tokrank:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - PORT=4110
+      - TOKRANK_DB_PATH=/data/tokrank.db
+      - TOKRANK_PUBLIC_URL=https://${TOKRANK_DOMAIN:-tokrank.valox.dev}
+      - TOKRANK_TRUST_PROXY=1
+      # Optionnel : mot de passe serveur requis lors de la création de compte
+      - TOKRANK_PASSPHRASE=${TOKRANK_PASSPHRASE:-}
+    volumes:
+      - tokrank_data:/data
+    expose:
+      - "4110"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      - TOKRANK_DOMAIN=${TOKRANK_DOMAIN:-tokrank.valox.dev}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - tokrank
+
+volumes:
+  tokrank_data:
+  caddy_data:
+  caddy_config:

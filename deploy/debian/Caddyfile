@@ -1,0 +1,4 @@
+{$TOKRANK_DOMAIN:tokrank.valox.dev} {
+    encode zstd gzip
+    reverse_proxy tokrank:4110
+}

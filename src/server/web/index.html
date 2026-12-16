@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TokRank — Classement IA</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== AUTH SCREEN ==================== -->
+    <div id="auth-screen" class="centered-page hidden">
+      <div class="auth-card">
+        <div class="auth-logo">
+          <div class="mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <span class="wordmark" id="auth-site-name">TokRank</span>
+        </div>
+
+        <div id="auth-link-banner" class="info-banner hidden">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span id="auth-link-banner-text">Connectez-vous pour lier votre appareil.</span>
+        </div>
+
+        <div class="segmented segmented-full" id="auth-mode-tabs">
+          <button type="button" class="seg active" data-auth-mode="login">Connexion</button>
+          <button type="button" class="seg" data-auth-mode="signup">Créer un compte</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" class="stack-form">
+          <div class="field">
+            <label for="login-id">Email ou pseudo</label>
+            <input id="login-id" name="identifier" required autocomplete="username" placeholder="benjamin@valox.me" />
+          </div>
+          <div class="field">
+            <label for="login-pw">Mot de passe</label>
+            <input id="login-pw" name="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+          </div>
+          <div id="login-error" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Se connecter</button>
+        </form>
+
+        <!-- Signup Form -->
+        <form id="signup-form" class="stack-form hidden">
+          <div class="field">
+            <label for="su-email">Email</label>
+            <input id="su-email" name="email" type="email" required autocomplete="email" placeholder="vous@exemple.com" />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="su-user">Pseudo</label>
+              <input id="su-user" name="username" required pattern="[a-zA-Z0-9_-]{2,32}" placeholder="benjamin" />
+            </div>
+            <div class="field">
+              <label for="su-name">Nom affiché</label>
+              <input id="su-name" name="displayName" placeholder="Benjamin" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="su-pw">Mot de passe</label>
+            <input id="su-pw" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="6 caractères minimum" />
+          </div>
+          <div id="passphrase-wrap" class="field hidden">
+            <label for="su-pass">Mot de passe serveur</label>
+            <input id="su-pass" name="serverPassphrase" type="password" placeholder="Requis par l’administrateur" />
+          </div>
+          <div id="signup-error" class="form-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Créer mon compte</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== DEVICE AUTHORIZATION PAGE (/link) ==================== -->
+    <div id="link-screen" class="centered-page hidden">
+      <div class="auth-card link-card">
+        <div class="auth-logo">
+          <div class="mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <span class="wordmark">TokRank</span>
+        </div>
+
+        <h1 class="link-title">Autoriser cet appareil ?</h1>
+        <p class="link-sub">Confirmez que cet ordinateur peut synchroniser vos compteurs de tokens vers votre compte <strong id="link-account-handle">@user</strong>.</p>
+
+        <div class="device-box">
+          <div class="device-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <div>
+            <div id="link-device-name" class="device-name">MacBook Pro</div>
+            <div id="link-device-os" class="device-meta">macOS</div>
+          </div>
+          <div class="code-badge" id="link-code-display">----</div>
+        </div>
+
+        <div class="privacy-note">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Seuls vos totaux agrégés (tokens, modèle, plateforme, date) sont envoyés. Aucun prompt ni code ne quitte votre machine.</span>
+        </div>
+
+        <div id="link-error" class="form-error hidden"></div>
+        <div id="link-success" class="success-banner hidden">
+          Appareil autorisé ! Vous pouvez fermer cet onglet et revenir sur l’application TokRank.
+        </div>
+
+        <div id="link-actions" class="link-actions">
+          <button id="btn-approve-device" class="btn btn-accent btn-full">Autoriser cet appareil</button>
+          <button id="btn-cancel-link" class="btn btn-ghost btn-full">Ouvrir le classement</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MAIN APP SHELL (LINEAR / APPLE LIGHT) ==================== -->
+    <div id="shell" class="shell hidden">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand-row">
+            <div class="mark">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <span class="wordmark" id="sidebar-site-name">TokRank</span>
+          </div>
+
+          <nav class="side-nav" id="side-nav">
+            <button class="side-link active" data-view="leaderboard">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+              <span>Classement</span>
+            </button>
+            <button class="side-link" data-view="profile">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+              <span>Activité 2D / 3D</span>
+            </button>
+            <button class="side-link" data-view="analytics">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <span>Plateformes</span>
+            </button>
+            <button class="side-link" data-view="compare">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span>Duel 1v1</span>
+            </button>
+            <button class="side-link" data-view="wrapped">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+              <span>Wrapped</span>
+            </button>
+            <button class="side-link" data-view="devices">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span>Appareils</span>
+            </button>
+            <button class="side-link hidden" id="nav-admin" data-view="admin">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>Admin</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="user-footer">
+            <div id="user-pill" class="user-info"></div>
+            <button id="btn-logout" class="icon-btn" title="Se déconnecter">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="page-header">
+          <div class="page-header-left">
+            <h1 id="page-title">Classement</h1>
+            <span id="page-subtitle" class="subtitle"></span>
+          </div>
+          <div class="page-header-right" id="global-filters">
+            <div class="segmented" id="period-pills">
+              <button class="seg" data-period="today">24h</button>
+              <button class="seg" data-period="7d">7j</button>
+              <button class="seg" data-period="30d">30j</button>
+              <button class="seg" data-period="year">Année</button>
+              <button class="seg active" data-period="all">Tout</button>
+            </div>
+            <select id="client-filter" class="select-clean">
+              <option value="all">Toutes plateformes</option>
+              <option value="antigravity">Antigravity</option>
+              <option value="claude">Claude Code</option>
+              <option value="opencode">OpenCode</option>
+              <option value="codex">Codex CLI</option>
+              <option value="gemini">Gemini CLI</option>
+              <option value="copilot">Copilot CLI</option>
+              <option value="cursor">Cursor</option>
+            </select>
+            <select id="sort-filter" class="select-clean">
+              <option value="tokens">Tri : Tokens</option>
+              <option value="output">Tri : Output</option>
+              <option value="cost">Tri : Coût estimé</option>
+              <option value="streak">Tri : Streak</option>
+              <option value="days">Tri : Jours actifs</option>
+            </select>
+          </div>
+        </header>
+
+        <main class="content">
+          <!-- VIEW 1: LEADERBOARD -->
+          <section id="view-leaderboard" class="view">
+            <div class="kpi-grid" id="group-kpis"></div>
+            <div class="podium-grid" id="podium-grid"></div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Membres</h2>
+                <input id="member-search" class="input-search" placeholder="Rechercher un membre…" />
+              </div>
+              <div class="table-scroll">
+                <table class="clean-table">
+                  <thead>
+                    <tr>
+                      <th style="width:48px">#</th>
+                      <th>Membre</th>
+                      <th class="num">Total</th>
+                      <th class="num">Output</th>
+                      <th class="num">Cache</th>
+                      <th class="num">Valeur est.</th>
+                      <th class="num">Streak</th>
+                      <th>Plateformes</th>
+                      <th class="num">Rang</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leaderboard-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Évolution quotidienne</h2>
+                <div id="race-legend" class="legend"></div>
+              </div>
+              <div class="canvas-holder">
+                <canvas id="race-canvas" height="220"></canvas>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 2: PROFILE & 2D/3D GRAPH -->
+          <section id="view-profile" class="view hidden">
+            <div class="panel">
+              <div class="toolbar">
+                <div class="toolbar-group">
+                  <select id="profile-member-select" class="select-clean"></select>
+                  <div id="profile-inline-summary" class="inline-summary"></div>
+                </div>
+                <div class="toolbar-group">
+                  <div class="segmented" id="graph-mode-toggle">
+                    <button class="seg active" data-mode="3d">3D Isométrique</button>
+                    <button class="seg" data-mode="2d">2D Heatmap</button>
+                  </div>
+                  <select id="theme-select" class="select-clean">
+                    <option value="apple">Vert Apple</option>
+                    <option value="linear">Indigo Linear</option>
+                    <option value="ocean">Bleu Océan</option>
+                    <option value="amber">Ambre</option>
+                    <option value="graphite">Graphite</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Graphe de contribution</h2>
+                <div id="graph-hover-info" class="mono-muted">Survolez un jour pour voir le détail</div>
+              </div>
+              <div class="canvas-holder">
+                <canvas id="contrib-canvas" height="320"></canvas>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="panel">
+                <div class="panel-header"><h2>Rythme horaire (24h)</h2></div>
+                <div class="canvas-holder"><canvas id="hourly-canvas" height="200"></canvas></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header"><h2>Répartition & Badge</h2></div>
+                <div id="profile-breakdown"></div>
+                <div id="profile-badge-box" class="badge-area"></div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="panel">
+                <div class="panel-header"><h2>Plateformes</h2></div>
+                <div id="profile-clients"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header"><h2>Modèles principaux</h2></div>
+                <div id="profile-models"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 3: ANALYTICS -->
+          <section id="view-analytics" class="view hidden">
+            <div class="grid-2">
+              <div class="panel">
+                <div class="panel-header"><h2>Répartition par plateforme</h2></div>
+                <div id="analytics-clients"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-header"><h2>Top Modèles</h2></div>
+                <div id="analytics-models"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 4: COMPARE -->
+          <section id="view-compare" class="view hidden">
+            <div class="panel">
+              <div class="compare-bar">
+                <select id="compare-a" class="select-clean"></select>
+                <span class="vs-label">vs</span>
+                <select id="compare-b" class="select-clean"></select>
+                <button id="btn-run-compare" class="btn btn-primary btn-sm">Comparer</button>
+              </div>
+            </div>
+            <div id="compare-results" class="panel"></div>
+          </section>
+
+          <!-- VIEW 5: WRAPPED -->
+          <section id="view-wrapped" class="view hidden">
+            <div class="panel">
+              <div class="toolbar">
+                <select id="wrapped-member-select" class="select-clean"></select>
+                <button id="btn-export-png" class="btn btn-primary btn-sm">Télécharger PNG</button>
+              </div>
+            </div>
+            <div class="wrapped-holder">
+              <canvas id="wrapped-canvas" width="1200" height="680"></canvas>
+            </div>
+          </section>
+
+          <!-- VIEW 6: DEVICES -->
+          <section id="view-devices" class="view hidden">
+            <div class="panel" style="max-width:720px">
+              <div class="panel-header">
+                <h2>Appareils connectés</h2>
+                <span class="pill-count" id="device-count-pill">0</span>
+              </div>
+              <p class="desc">Ouvrez l’application <strong>TokRank</strong> sur votre Mac, saisissez le domaine ci-dessous puis cliquez sur <em>Se connecter sur le site</em>.</p>
+
+              <div class="dns-callout">
+                <div>
+                  <div class="dns-label">Domaine du serveur à saisir dans l’app</div>
+                  <div class="dns-value" id="server-dns-value">localhost:4110</div>
+                </div>
+                <button id="btn-copy-dns" class="btn btn-secondary btn-sm">Copier</button>
+              </div>
+
+              <div id="devices-list" class="devices-list"></div>
+            </div>
+          </section>
+
+          <!-- VIEW 7: ADMIN -->
+          <section id="view-admin" class="view hidden">
+            <div class="panel">
+              <div class="panel-header">
+                <div class="toolbar-group">
+                  <h2>Alertes Anti-Triche</h2>
+                  <span class="pill-count" id="admin-flags-count">0</span>
+                </div>
+                <span class="mono-muted">Recalcul coût serveur · Bornes physiques · Anti-partage de logs</span>
+              </div>
+              <div id="admin-flags-list" class="flags-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>Modération des utilisateurs</h2>
+                <div class="toolbar-group">
+                  <input id="admin-user-search" class="input-search" placeholder="Filtrer par pseudo ou email…" />
+                  <button id="btn-admin-demo" class="btn btn-secondary btn-sm"></button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="clean-table admin-table">
+                  <thead>
+                    <tr>
+                      <th>Utilisateur</th>
+                      <th>Statut</th>
+                      <th class="num">Tokens</th>
+                      <th class="num">Valeur</th>
+                      <th class="num">Appareils</th>
+                      <th class="num">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-users-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="panel">
+                <div class="panel-header"><h2>Paramètres du site</h2></div>
+                <div class="stack-form" style="margin-top:0">
+                  <div class="field">
+                    <label for="admin-site-name">Nom du classement</label>
+                    <div class="inline-row">
+                      <input id="admin-site-name" placeholder="TokRank" />
+                      <button id="btn-save-sitename" class="btn btn-primary btn-sm">Enregistrer</button>
+                    </div>
+                  </div>
+                  <div class="toggle-row">
+                    <div>
+                      <div class="member-name">Inscriptions ouvertes</div>
+                      <div class="member-sub">Autoriser la création de nouveaux comptes sur le site</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="admin-reg-open" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header"><h2>Webhook Discord / Slack</h2></div>
+                <p class="desc">Envoyez un récapitulatif du classement directement dans votre salon privé.</p>
+                <div class="inline-row">
+                  <input id="webhook-url" placeholder="https://discord.com/api/webhooks/…" />
+                  <button id="btn-save-webhook" class="btn btn-secondary btn-sm">Enregistrer</button>
+                </div>
+                <div class="inline-row mt-8">
+                  <button id="btn-send-webhook" class="btn btn-ghost btn-sm">Envoyer le podium (7j)</button>
+                  <span id="webhook-status" class="mono-muted"></span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

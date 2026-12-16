@@ -1,0 +1,16 @@
+services:
+  tokrank:
+    build: .
+    ports:
+      - "4110:4110"
+    environment:
+      - PORT=4110
+      - TOKRANK_DB_PATH=/data/tokrank.db
+      # Optional: require a server passphrase for new account signups
+      # - TOKRANK_PASSPHRASE=mon-mot-de-passe-secret
+    volumes:
+      - tokrank_data:/data
+    restart: unless-stopped
+
+volumes:
+  tokrank_data:

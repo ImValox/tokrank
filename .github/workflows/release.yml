@@ -1,0 +1,139 @@
+name: Release (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install & Test
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Build Universal TokRank-macOS.dmg (Apple Silicon + Intel)
+        run: |
+          bash desktop/macos/build-macos-app.sh
+          # Build Universal binary if x86_64 cross-compile succeeds; fallback cleanly to native arm64
+          if swiftc -O -parse-as-library -target arm64-apple-macos13.0 -framework AppKit -framework SwiftUI -framework Combine -framework Security desktop/macos/TokRankApp.swift -o /tmp/TokRank-arm64 \
+             && swiftc -O -parse-as-library -target x86_64-apple-macos13.0 -framework AppKit -framework SwiftUI -framework Combine -framework Security desktop/macos/TokRankApp.swift -o /tmp/TokRank-x64; then
+            lipo -create /tmp/TokRank-arm64 /tmp/TokRank-x64 -output dist/TokRank.app/Contents/MacOS/TokRank
+            codesign --force --deep --sign - dist/TokRank.app
+            rm -rf dist/dmg-stage dist/TokRank-macOS.dmg
+            mkdir -p dist/dmg-stage
+            cp -R dist/TokRank.app dist/dmg-stage/TokRank.app
+            ln -s /Applications dist/dmg-stage/Applications
+            hdiutil create -volname "TokRank" -srcfolder dist/dmg-stage -ov -format UDZO dist/TokRank-macOS.dmg
+            rm -rf dist/dmg-stage
+          fi
+          ls -lh dist/TokRank-macOS.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/TokRank-macOS.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install & Test
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Compile Native Windows Tray App (TokRank.exe) & Bundle CLI
+        shell: pwsh
+        run: |
+          $stage = "dist\win-stage"
+          New-Item -ItemType Directory -Force -Path "$stage\tokrank-cli\dist" | Out-Null
+
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize+ `
+            /r:System.Windows.Forms.dll `
+            /r:System.Drawing.dll `
+            /r:System.Net.Http.dll `
+            /r:System.Security.dll `
+            /r:System.Web.Extensions.dll `
+            /out:"$stage\TokRank.exe" `
+            "desktop\windows\TokRankWin.cs"
+
+          Copy-Item -Recurse -Force "dist\cli","dist\parsers","dist\shared","dist\server" "$stage\tokrank-cli\dist\"
+          Copy-Item -Force "package.json" "$stage\tokrank-cli\package.json"
+
+          # Portable ZIP
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\TokRank-Windows-Portable.zip" -Force
+
+          # Guided Windows Setup EXE via Inno Setup
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "desktop\windows\TokRank.iss"
+
+          Get-ChildItem dist\TokRank-Windows* | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            dist/TokRank-Windows-Setup.exe
+            dist/TokRank-Windows-Portable.zip
+
+  publish-release:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="${{ inputs.tag || 'v1.0.0' }}"
+          fi
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --repo "${{ github.repository }}" \
+              --title "TokRank $TAG — macOS & Windows" \
+              --notes "### Installateurs prêts à l'emploi
+- **macOS (Apple Silicon & Intel)** : \`TokRank-macOS.dmg\` — Ouvrez et glissez \`TokRank.app\` dans \`Applications\`.
+- **Windows (10 & 11)** : \`TokRank-Windows-Setup.exe\` (installateur guidé) ou \`TokRank-Windows-Portable.zip\`.
+
+### Connexion rapide
+1. Lancez TokRank.
+2. Saisissez le domaine de votre serveur (ex. \`tokrank.valox.dev\`).
+3. Cliquez sur **Se connecter sur le site** et autorisez votre appareil."
+          fi
