@@ -5,11 +5,18 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("TokRank")]
+[assembly: AssemblyDescription("Private AI Token Tracker")]
+[assembly: AssemblyProduct("TokRank")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace TokRankWin
 {
@@ -166,7 +173,10 @@ namespace TokRankWin
         private readonly Button btnOpen = new Button();
         private readonly Button btnDisconnect = new Button();
 
-        public bool IsConnected => !string.IsNullOrEmpty(deviceToken) && !string.IsNullOrEmpty(cfg.serverUrl);
+        public bool IsConnected
+        {
+            get { return !string.IsNullOrEmpty(deviceToken) && !string.IsNullOrEmpty(cfg.serverUrl); }
+        }
 
         public MainWindow()
         {

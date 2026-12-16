@@ -82,6 +82,10 @@ jobs:
             /r:System.Web.Extensions.dll `
             /out:"$stage\TokRank.exe" `
             "desktop\windows\TokRankWin.cs"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$stage\TokRank.exe")) {
+            throw "csc.exe failed to compile TokRank.exe"
+          }
+          Get-Item "$stage\TokRank.exe" | Format-Table Name, Length
 
           Copy-Item -Recurse -Force "dist\cli","dist\parsers","dist\shared","dist\server" "$stage\tokrank-cli\dist\"
           Copy-Item -Force "package.json" "$stage\tokrank-cli\package.json"
