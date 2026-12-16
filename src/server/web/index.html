@@ -255,6 +255,7 @@
                     <button class="seg active" data-mode="3d">3D Isométrique</button>
                     <button class="seg" data-mode="2d">2D Heatmap</button>
                   </div>
+                  <button id="btn-reset-3d" class="btn btn-secondary btn-sm" title="Réinitialiser l’angle 3D">Réinitialiser 3D</button>
                   <select id="theme-select" class="select-clean">
                     <option value="apple">Vert Apple</option>
                     <option value="linear">Indigo Linear</option>
@@ -269,10 +270,10 @@
             <div class="panel">
               <div class="panel-header">
                 <h2>Graphe de contribution</h2>
-                <div id="graph-hover-info" class="mono-muted">Survolez un jour pour voir le détail</div>
+                <div id="graph-hover-info" class="mono-muted">Glissez pour pivoter en 3D · Survolez un jour</div>
               </div>
               <div class="canvas-holder">
-                <canvas id="contrib-canvas" height="320"></canvas>
+                <canvas id="contrib-canvas" height="340"></canvas>
               </div>
             </div>
 
@@ -431,7 +432,8 @@
                   <button id="btn-save-webhook" class="btn btn-secondary btn-sm">Enregistrer</button>
                 </div>
                 <div class="inline-row mt-8">
-                  <button id="btn-send-webhook" class="btn btn-ghost btn-sm">Envoyer le podium (7j)</button>
+                  <button id="btn-send-webhook" class="btn btn-secondary btn-sm">Envoyer le podium (7j)</button>
+                  <a id="btn-preview-podium" class="btn btn-ghost btn-sm" href="/api/admin/podium.png?period=7d" target="_blank" rel="noopener">Aperçu image PNG</a>
                   <span id="webhook-status" class="mono-muted"></span>
                 </div>
               </div>

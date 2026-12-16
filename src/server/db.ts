@@ -1461,7 +1461,13 @@ export class TokRankDb {
     };
   }
 
-  getUserProfile(username: string, period = 'all', viewerIsAdmin = false, viewerUserId?: string) {
+  getUserProfile(
+    username: string,
+    period = 'all',
+    viewerIsAdmin = false,
+    viewerUserId?: string,
+    clientFilter?: string
+  ) {
     const user = this.getUserByUsername(username);
     if (!user) return null;
     if ((user.isBanned || user.isHidden) && !viewerIsAdmin && viewerUserId !== user.id) {
@@ -1469,13 +1475,24 @@ export class TokRankDb {
     }
 
     const sinceDate = periodStartDate(period);
-    const rows = (
-      sinceDate
-        ? this.db
-            .prepare('SELECT * FROM daily_usage WHERE user_id = ? AND date >= ? ORDER BY date ASC')
-            .all(user.id, sinceDate)
-        : this.db.prepare('SELECT * FROM daily_usage WHERE user_id = ? ORDER BY date ASC').all(user.id)
-    ) as Array<Record<string, any>>;
+    const where = ['user_id = ?'];
+    const params: any[] = [user.id];
+    if (sinceDate) {
+      where.push('date >= ?');
+      params.push(sinceDate);
+    }
+    if (clientFilter && clientFilter !== 'all') {
+      if (clientFilter === 'antigravity') {
+        where.push("(client = 'antigravity' OR client = 'antigravity-cli')");
+      } else {
+        where.push('client = ?');
+        params.push(clientFilter);
+      }
+    }
+
+    const rows = this.db
+      .prepare(`SELECT * FROM daily_usage WHERE ${where.join(' AND ')} ORDER BY date ASC`)
+      .all(...params) as Array<Record<string, any>>;
 
     // Sum hourly usage across all linked devices of the user
     const hourlyRows = this.db

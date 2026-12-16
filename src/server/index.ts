@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { formatCost, formatTokens } from '../shared/format.js';
 import type { SubmissionPayload } from '../shared/types.js';
 import { TokRankDb } from './db.js';
+import { buildDiscordEmbedPayload, renderPodiumPng } from './podium.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -475,13 +476,14 @@ export function startServer(options: ServerOptions): http.Server {
           const aName = url.searchParams.get('a') || '';
           const bName = url.searchParams.get('b') || '';
           const period = url.searchParams.get('period') || '30d';
-          const aProf = db.getUserProfile(aName, period, isAdmin, user.id);
-          const bProf = db.getUserProfile(bName, period, isAdmin, user.id);
+          const clientFilter = url.searchParams.get('client') || undefined;
+          const aProf = db.getUserProfile(aName, period, isAdmin, user.id, clientFilter);
+          const bProf = db.getUserProfile(bName, period, isAdmin, user.id, clientFilter);
           if (!aProf || !bProf) {
             sendJson(res, 404, { error: 'Membre introuvable.' });
             return;
           }
-          sendJson(res, 200, { period, a: aProf, b: bProf });
+          sendJson(res, 200, { period, client: clientFilter || 'all', a: aProf, b: bProf });
           return;
         }
 
@@ -491,7 +493,8 @@ export function startServer(options: ServerOptions): http.Server {
             profMatch[1],
             url.searchParams.get('period') || 'all',
             isAdmin,
-            user.id
+            user.id,
+            url.searchParams.get('client') || undefined
           );
           if (!profile) {
             sendJson(res, 404, { error: 'Membre introuvable.' });
@@ -533,6 +536,31 @@ export function startServer(options: ServerOptions): http.Server {
             return;
           }
 
+          if (pathname === '/api/admin/podium.png' && method === 'GET') {
+            const settings = db.getSiteSettings();
+            const period = url.searchParams.get('period') || '7d';
+            const lb = db.getSiteLeaderboard({ period });
+            const png = await renderPodiumPng({
+              siteName: settings.siteName,
+              hostLabel: origin.replace(/^https?:\/\//, ''),
+              period,
+              totals: lb.totals,
+              topClient: lb.clients[0],
+              entries: lb.entries,
+            });
+            if (!png) {
+              sendJson(res, 500, { error: 'Impossible de generer le PNG.' });
+              return;
+            }
+            res.writeHead(200, {
+              ...SECURITY_HEADERS,
+              'Content-Type': 'image/png',
+              'Cache-Control': 'no-store',
+            });
+            res.end(png);
+            return;
+          }
+
           if (pathname === '/api/admin/webhook/notify' && method === 'POST') {
             const settings = db.getSiteSettings();
             if (!settings.webhookUrl) {
@@ -542,16 +570,51 @@ export function startServer(options: ServerOptions): http.Server {
             const safeUrl = validateWebhookUrl(settings.webhookUrl);
             const period = url.searchParams.get('period') || '7d';
             const lb = db.getSiteLeaderboard({ period });
-            const topLines = lb.entries.slice(0, 5).map(
-              (e, idx) =>
-                `${idx + 1}. **${e.displayName}** — ${formatTokens(e.totalTokens)} tok (${formatCost(e.cost)}) · ${e.currentStreak}j`
-            );
-            const content = `**${settings.siteName} — Classement (${period})**\nTotal : **${formatTokens(lb.totals.totalTokens)}** tokens (${formatCost(lb.totals.cost)})\n\n${topLines.join('\n')}`;
-            const hookRes = await fetch(safeUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ content, text: content }),
-            });
+            const podiumInput = {
+              siteName: settings.siteName,
+              hostLabel: origin.replace(/^https?:\/\//, ''),
+              period,
+              totals: lb.totals,
+              topClient: lb.clients[0],
+              entries: lb.entries,
+            };
+
+            const isDiscord = /discord(app)?\.com/i.test(safeUrl);
+            let hookRes: Response;
+
+            if (isDiscord) {
+              const png = await renderPodiumPng(podiumInput);
+              const embedPayload = buildDiscordEmbedPayload(podiumInput, Boolean(png));
+              if (png) {
+                const form = new FormData();
+                form.append('payload_json', JSON.stringify(embedPayload));
+                form.append(
+                  'files[0]',
+                  new Blob([new Uint8Array(png)], { type: 'image/png' }),
+                  'tokrank-podium.png'
+                );
+                hookRes = await fetch(safeUrl, { method: 'POST', body: form });
+              } else {
+                hookRes = await fetch(safeUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(embedPayload),
+                });
+              }
+            } else {
+              // Slack webhook (clean, emoji-free)
+              const topLines = lb.entries.slice(0, 5).map(
+                (e, idx) =>
+                  `#${idx + 1} *${e.displayName}* — ${formatTokens(e.totalTokens)} tok (${formatCost(e.cost)}) · ${e.currentStreak}j`
+              );
+              const text = `*${settings.siteName} — Podium (${period})*\nTotal : *${formatTokens(lb.totals.totalTokens)}* tokens (${formatCost(lb.totals.cost)})\n\n${topLines.join('\n')}`;
+              hookRes = await fetch(safeUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+              });
+            }
+
             sendJson(res, hookRes.ok ? 200 : 502, { ok: hookRes.ok, status: hookRes.status });
             return;
           }

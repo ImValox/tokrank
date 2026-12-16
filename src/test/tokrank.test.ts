@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { decodeProtoTimestampMs, getProtoString, getProtoVarint } from '../parsers/protobuf.js';
 import { TokRankDb } from '../server/db.js';
+import { buildDiscordEmbedPayload, renderPodiumPng } from '../server/podium.js';
 import { aggregateReport } from '../shared/aggregator.js';
 import { computeKardashevTier, formatTokens } from '../shared/format.js';
 import { PricingEngine } from '../shared/pricing.js';
@@ -126,6 +127,7 @@ test('single-site leaderboard and Admin moderation (hide, ban, unban, delete)', 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+
 test('password accounts prevent impersonation and device-link flow issues revocable tokens', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tokrank-auth-'));
   const db = new TokRankDb(path.join(tmpDir, 'auth.db'));
@@ -159,6 +161,7 @@ test('password accounts prevent impersonation and device-link flow issues revoca
   db.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
 
 test('multi-PC summing, server-side cost recomputation, and anti-cheat detection', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tokrank-ac-'));
@@ -253,4 +256,51 @@ test('multi-PC summing, server-side cost recomputation, and anti-cheat detection
 
   db.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Discord podium PNG generator renders valid PNG and emoji-free embed', async () => {
+  const input = {
+    siteName: 'TokRank',
+    hostLabel: 'tokrank.valox.dev',
+    period: '7d',
+    totals: { totalTokens: 5_520_000_000, outputTokens: 30_160_000, cost: 1344.6, messages: 38938 },
+    topClient: { displayName: 'Antigravity', sharePct: 80.9 },
+    entries: [
+      {
+        rank: 1,
+        userId: 'u1',
+        username: 'benjamin',
+        displayName: 'Benjamin',
+        avatarColor: '#0071E3',
+        totalTokens: 5_520_000_000,
+        inputTokens: 329_000_000,
+        outputTokens: 19_500_000,
+        cacheReadTokens: 5_140_000_000,
+        cacheWriteTokens: 15_700_000,
+        reasoningTokens: 10_600_000,
+        cost: 1344.6,
+        messages: 38938,
+        activeDays: 81,
+        currentStreak: 6,
+        longestStreak: 15,
+        topClient: 'antigravity',
+        topModel: 'gemini-4-neon',
+        clients: { antigravity: 4_470_000_000 },
+        lastSyncedAt: new Date().toISOString(),
+        tier: computeKardashevTier(5_520_000_000),
+      },
+    ],
+  };
+
+  const png = await renderPodiumPng(input);
+  assert.ok(png && png.length > 5000, 'Expected non-empty PNG buffer');
+  assert.equal(png![0], 0x89);
+  assert.equal(png![1], 0x50); // P
+  assert.equal(png![2], 0x4e); // N
+  assert.equal(png![3], 0x47); // G
+
+  const embed = buildDiscordEmbedPayload(input, true);
+  const raw = JSON.stringify(embed);
+  assert.ok(raw.includes('attachment://tokrank-podium.png'));
+  assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(raw), 'Embed must not contain emojis');
 });

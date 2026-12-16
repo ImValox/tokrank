@@ -47,6 +47,19 @@
     admin: { title: 'Administration', sub: 'Modération des utilisateurs et réglages du site' },
   };
 
+  const VIEW_FILTERS = {
+    leaderboard: { period: true, client: true, sort: true },
+    profile: { period: true, client: true, sort: false },
+    analytics: { period: true, client: false, sort: false },
+    compare: { period: true, client: true, sort: false },
+    wrapped: { period: true, client: true, sort: false },
+    devices: { period: false, client: false, sort: false },
+    admin: { period: false, client: false, sort: false },
+  };
+
+  const DEFAULT_YAW = -0.68;
+  const DEFAULT_PITCH = 0.56;
+
   const state = {
     user: null,
     site: { siteName: 'TokRank', registrationOpen: true },
@@ -57,6 +70,13 @@
     adminSearch: '',
     theme: localStorage.getItem(STORAGE_THEME) || 'apple',
     graphMode: '3d',
+    yaw: DEFAULT_YAW,
+    pitch: DEFAULT_PITCH,
+    dragging3d: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragStartYaw: DEFAULT_YAW,
+    dragStartPitch: DEFAULT_PITCH,
     view: 'leaderboard',
     period: 'all',
     client: 'all',
@@ -227,7 +247,8 @@
   }
 
   async function refreshLeaderboard() {
-    const qs = new URLSearchParams({ period: state.period, client: state.client, sort: state.sort });
+    const effectiveClient = state.view === 'analytics' ? 'all' : state.client;
+    const qs = new URLSearchParams({ period: state.period, client: effectiveClient, sort: state.sort });
     state.leaderboard = await api(`/api/leaderboard?${qs}`);
 
     const entries = state.leaderboard.entries || [];
@@ -250,6 +271,8 @@
     renderAnalyticsView();
     if (state.view === 'profile' || state.view === 'wrapped') {
       await loadSelectedProfile();
+    } else if (state.view === 'compare') {
+      await runCompare();
     }
   }
 
@@ -469,8 +492,9 @@
 
   async function loadSelectedProfile() {
     if (!state.selectedUsername) return;
+    const qs = new URLSearchParams({ period: state.period, client: state.client });
     state.profile = await api(
-      `/api/users/${encodeURIComponent(state.selectedUsername)}/profile?period=${encodeURIComponent(state.period)}`
+      `/api/users/${encodeURIComponent(state.selectedUsername)}/profile?${qs}`
     );
     renderProfileView();
     if (state.view === 'wrapped') renderWrappedCanvas();
@@ -553,11 +577,15 @@
     const canvas = $('#contrib-canvas');
     if (!p || !canvas) return;
 
+    const is3d = state.graphMode === '3d';
+    canvas.classList.toggle('is-3d', is3d);
+    $('#btn-reset-3d')?.classList.toggle('hidden', !is3d);
+
     const palette = THEMES[state.theme] || THEMES.apple;
     const dayMap = new Map(p.daily.map((d) => [d.date, d]));
     const maxTok = Math.max(1, ...p.daily.map((d) => d.totalTokens));
 
-    const weeks = state.graphMode === '3d' ? 30 : 52;
+    const weeks = is3d ? 28 : 52;
     const today = new Date();
     const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const start = new Date(end);
@@ -577,7 +605,7 @@
 
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.parentElement.clientWidth || 920;
-    const h = state.graphMode === '3d' ? 320 : 176;
+    const h = is3d ? 340 : 176;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     canvas.style.height = h + 'px';
@@ -587,7 +615,7 @@
 
     state.hitBoxes = [];
 
-    if (state.graphMode === '2d') {
+    if (!is3d) {
       const padL = 32;
       const padT = 18;
       const gap = 3;
@@ -611,24 +639,52 @@
       return;
     }
 
+    // Interactive 3D Orbit Camera (yaw + pitch) with exact face culling & depth sorting
     const colsTotal = col + 1;
-    const maxExtrude = 82;
-    const availW = Math.max(240, w - 48);
-    const availH = Math.max(120, h - maxExtrude - 34);
-    const tileW = Math.max(
-      7,
-      Math.min(22, availW / ((colsTotal + 6) * 0.92), availH / ((colsTotal + 6) * 0.46))
-    );
-    const tileH = tileW * 0.5;
-    const stepX = tileW * 0.92;
-    const stepY = tileH * 0.92;
-    const minX = -6 * stepX;
-    const maxX = (colsTotal - 1) * stepX;
-    const totalGridH = (colsTotal - 1 + 6) * stepY;
-    const originX = w / 2 - (minX + maxX) / 2;
-    const originY = maxExtrude + 16 + Math.max(0, (h - maxExtrude - 28 - totalGridH) / 2);
+    const centerC = (colsTotal - 1) / 2;
+    const centerR = 3;
 
-    const sorted = [...cells].sort((a, b) => a.col + a.row - (b.col + b.row));
+    const cosY = Math.cos(state.yaw);
+    const sinY = Math.sin(state.yaw);
+    const cosP = Math.cos(state.pitch);
+    const sinP = Math.sin(state.pitch);
+
+    const rot = (x, y, z) => {
+      // Rotate around Y (yaw), then around X (pitch)
+      const rx = x * cosY - z * sinY;
+      const rz = x * sinY + z * cosY;
+      const ry = y * cosP - rz * sinP;
+      const depth = y * sinP + rz * cosP;
+      return { x: rx, y: -ry, depth };
+    };
+
+    const maxBarUnits = 5.4;
+    const half = 0.42;
+
+    // Auto-fit scale for current yaw/pitch so all 4 corners + max bars fit cleanly inside canvas
+    const corners = [
+      [-centerC - 0.6, 0, -centerR - 0.6],
+      [colsTotal - 1 - centerC + 0.6, 0, -centerR - 0.6],
+      [-centerC - 0.6, 0, 6 - centerR + 0.6],
+      [colsTotal - 1 - centerC + 0.6, 0, 6 - centerR + 0.6],
+      [-centerC - 0.6, maxBarUnits, -centerR - 0.6],
+      [colsTotal - 1 - centerC + 0.6, maxBarUnits, 6 - centerR + 0.6],
+    ].map(([x, y, z]) => rot(x, y, z));
+
+    const minPX = Math.min(...corners.map((c) => c.x));
+    const maxPX = Math.max(...corners.map((c) => c.x));
+    const minPY = Math.min(...corners.map((c) => c.y));
+    const maxPY = Math.max(...corners.map((c) => c.y));
+    const spanX = Math.max(1, maxPX - minPX);
+    const spanY = Math.max(1, maxPY - minPY);
+    const scale = Math.min((w - 56) / spanX, (h - 44) / spanY);
+    const offX = w / 2 - ((minPX + maxPX) / 2) * scale;
+    const offY = h / 2 - ((minPY + maxPY) / 2) * scale;
+
+    const project = (x, y, z) => {
+      const r = rot(x, y, z);
+      return { sx: offX + r.x * scale, sy: offY + r.y * scale, depth: r.depth };
+    };
 
     const shade = (hex, factor) => {
       const n = parseInt(hex.slice(1), 16);
@@ -638,43 +694,71 @@
       return `rgb(${r},${g},${b})`;
     };
 
-    for (const c of sorted) {
-      const ix = originX + (c.col - c.row) * stepX;
-      const iy = originY + (c.col + c.row) * stepY;
-      const ratio = c.data.totalTokens > 0 ? Math.pow(c.data.totalTokens / maxTok, 0.62) : 0;
-      const barH = c.data.totalTokens > 0 ? Math.max(7, ratio * maxExtrude) : 3;
+    // Sort cells back-to-front by camera depth
+    const prisms = cells.map((c) => {
+      const gx = c.col - centerC;
+      const gz = c.row - centerR;
+      const ratio = c.data.totalTokens > 0 ? Math.pow(c.data.totalTokens / maxTok, 0.6) : 0;
+      const bh = c.data.totalTokens > 0 ? Math.max(0.45, ratio * maxBarUnits) : 0.16;
+      const centerDepth = rot(gx, bh * 0.5, gz).depth;
+      return { c, gx, gz, bh, centerDepth };
+    });
+    prisms.sort((a, b) => a.centerDepth - b.centerDepth);
+
+    const drawQuad = (pts, fill) => {
+      // Back-face culling via 2D signed area (only draw front-facing polygons)
+      const area =
+        (pts[1].sx - pts[0].sx) * (pts[2].sy - pts[0].sy) -
+        (pts[1].sy - pts[0].sy) * (pts[2].sx - pts[0].sx);
+      if (area <= 0) return;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].sx, pts[0].sy);
+      ctx.lineTo(pts[1].sx, pts[1].sy);
+      ctx.lineTo(pts[2].sx, pts[2].sy);
+      ctx.lineTo(pts[3].sx, pts[3].sy);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    for (const pr of prisms) {
+      const { c, gx, gz, bh } = pr;
+      const x0 = gx - half;
+      const x1 = gx + half;
+      const z0 = gz - half;
+      const z1 = gz + half;
+
+      // 8 corners: bottom (b0..b3) & top (t0..t3)
+      const b0 = project(x0, 0, z0);
+      const b1 = project(x1, 0, z0);
+      const b2 = project(x1, 0, z1);
+      const b3 = project(x0, 0, z1);
+      const t0 = project(x0, bh, z0);
+      const t1 = project(x1, bh, z0);
+      const t2 = project(x1, bh, z1);
+      const t3 = project(x0, bh, z1);
+
       const baseColor = palette[c.data.intensity];
-      const hw = tileW * 0.44;
-      const hh = tileH * 0.44;
+      const isEmpty = c.data.intensity === 0;
+      const cTop = isEmpty ? '#f3f4f6' : shade(baseColor, 1.07);
+      const cFront = isEmpty ? '#e2e6ec' : shade(baseColor, 0.9);
+      const cSide = isEmpty ? '#d5dbe3' : shade(baseColor, 0.78);
+      const cBack = isEmpty ? '#dde2e8' : shade(baseColor, 0.84);
 
-      ctx.fillStyle = c.data.intensity === 0 ? '#f3f4f6' : shade(baseColor, 1.06);
-      ctx.beginPath();
-      ctx.moveTo(ix, iy - barH - hh);
-      ctx.lineTo(ix + hw, iy - barH);
-      ctx.lineTo(ix, iy - barH + hh);
-      ctx.lineTo(ix - hw, iy - barH);
-      ctx.closePath();
-      ctx.fill();
+      // 4 side faces (ordered CCW outward so area > 0 means front-facing)
+      drawQuad([t3, t2, b2, b3], cFront); // +Z face
+      drawQuad([t2, t1, b1, b2], cSide);  // +X face
+      drawQuad([t1, t0, b0, b1], cBack);  // -Z face
+      drawQuad([t0, t3, b3, b0], cSide);  // -X face
+      // Top face
+      drawQuad([t0, t1, t2, t3], cTop);
 
-      ctx.fillStyle = c.data.intensity === 0 ? '#d7dce2' : shade(baseColor, 0.78);
-      ctx.beginPath();
-      ctx.moveTo(ix + hw, iy - barH);
-      ctx.lineTo(ix + hw, iy);
-      ctx.lineTo(ix, iy + hh);
-      ctx.lineTo(ix, iy - barH + hh);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = c.data.intensity === 0 ? '#e5e7eb' : shade(baseColor, 0.9);
-      ctx.beginPath();
-      ctx.moveTo(ix - hw, iy - barH);
-      ctx.lineTo(ix, iy - barH + hh);
-      ctx.lineTo(ix, iy + hh);
-      ctx.lineTo(ix - hw, iy);
-      ctx.closePath();
-      ctx.fill();
-
-      state.hitBoxes.push({ x: ix - hw, y: iy - barH - hh, w: hw * 2, h: barH + hh * 2, data: c.data });
+      const allPts = [b0, b1, b2, b3, t0, t1, t2, t3];
+      const minX = Math.min(...allPts.map((pt) => pt.sx));
+      const maxX = Math.max(...allPts.map((pt) => pt.sx));
+      const minY = Math.min(...allPts.map((pt) => pt.sy));
+      const maxY = Math.max(...allPts.map((pt) => pt.sy));
+      state.hitBoxes.push({ x: minX, y: minY, w: maxX - minX, h: maxY - minY, data: c.data });
     }
   }
 
@@ -720,9 +804,8 @@
     const a = $('#compare-a').value;
     const b = $('#compare-b').value;
     if (!a || !b) return;
-    const data = await api(
-      `/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&period=${encodeURIComponent(state.period)}`
-    );
+    const qs = new URLSearchParams({ a, b, period: state.period, client: state.client });
+    const data = await api(`/api/compare?${qs}`);
     const pa = data.a;
     const pb = data.b;
     const rows = [
@@ -1086,6 +1169,15 @@
     }
   }
 
+  function syncHeaderFiltersVisibility(view) {
+    const cfg = VIEW_FILTERS[view] || { period: false, client: false, sort: false };
+    const anyVisible = cfg.period || cfg.client || cfg.sort;
+    $('#global-filters').classList.toggle('hidden', !anyVisible);
+    $('#period-pills').classList.toggle('hidden', !cfg.period);
+    $('#client-filter').classList.toggle('hidden', !cfg.client);
+    $('#sort-filter').classList.toggle('hidden', !cfg.sort);
+  }
+
   function switchView(view) {
     state.view = view;
     for (const btn of $$('.side-link')) {
@@ -1097,11 +1189,12 @@
     const meta = VIEW_META[view] || VIEW_META.leaderboard;
     $('#page-title').textContent = meta.title;
     $('#page-subtitle').textContent = meta.sub;
-    $('#global-filters').classList.toggle('hidden', view === 'devices' || view === 'admin');
+    syncHeaderFiltersVisibility(view);
 
     if (view === 'profile' || view === 'wrapped') void loadSelectedProfile();
     else if (view === 'compare') void runCompare();
-    else if (view === 'leaderboard') drawRaceChart();
+    else if (view === 'analytics') void refreshLeaderboard();
+    else if (view === 'leaderboard') void refreshLeaderboard();
     else if (view === 'admin') void loadAdminPanel();
   }
 
@@ -1230,14 +1323,39 @@
         drawContributionGraph();
       });
     }
+    $('#btn-reset-3d').addEventListener('click', () => {
+      state.yaw = DEFAULT_YAW;
+      state.pitch = DEFAULT_PITCH;
+      drawContributionGraph();
+    });
     $('#theme-select').addEventListener('change', (e) => {
       state.theme = e.target.value;
       localStorage.setItem(STORAGE_THEME, state.theme);
       drawContributionGraph();
     });
 
-    $('#contrib-canvas').addEventListener('mousemove', (ev) => {
-      const rect = ev.target.getBoundingClientRect();
+    // Interactive 3D drag-to-rotate + hover tooltips
+    const contribCanvas = $('#contrib-canvas');
+    contribCanvas.addEventListener('pointerdown', (ev) => {
+      if (state.graphMode !== '3d') return;
+      state.dragging3d = true;
+      state.dragStartX = ev.clientX;
+      state.dragStartY = ev.clientY;
+      state.dragStartYaw = state.yaw;
+      state.dragStartPitch = state.pitch;
+      contribCanvas.classList.add('dragging');
+      contribCanvas.setPointerCapture?.(ev.pointerId);
+    });
+    contribCanvas.addEventListener('pointermove', (ev) => {
+      if (state.dragging3d && state.graphMode === '3d') {
+        const dx = ev.clientX - state.dragStartX;
+        const dy = ev.clientY - state.dragStartY;
+        state.yaw = state.dragStartYaw + dx * 0.008;
+        state.pitch = Math.max(0.22, Math.min(1.38, state.dragStartPitch + dy * 0.006));
+        drawContributionGraph();
+        return;
+      }
+      const rect = contribCanvas.getBoundingClientRect();
       const mx = ev.clientX - rect.left;
       const my = ev.clientY - rect.top;
       for (let i = state.hitBoxes.length - 1; i >= 0; i--) {
@@ -1249,6 +1367,13 @@
         }
       }
     });
+    const endDrag = () => {
+      if (!state.dragging3d) return;
+      state.dragging3d = false;
+      contribCanvas.classList.remove('dragging');
+    };
+    contribCanvas.addEventListener('pointerup', endDrag);
+    contribCanvas.addEventListener('pointercancel', endDrag);
 
     $('#btn-run-compare').addEventListener('click', () => void runCompare());
     $('#btn-export-png').addEventListener('click', () => {
