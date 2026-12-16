@@ -1,0 +1,21 @@
+# À utiliser si votre serveur Debian héberge déjà d'autres sites (Nginx, Apache, Caddy, Traefik...)
+# Expose TokRank UNIQUEMENT en local sur 127.0.0.1:4110 — ne touche pas aux ports 80/443.
+services:
+  tokrank:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4110:4110"
+    environment:
+      - PORT=4110
+      - TOKRANK_DB_PATH=/data/tokrank.db
+      - TOKRANK_PUBLIC_URL=https://${TOKRANK_DOMAIN:-tokrank.valox.dev}
+      - TOKRANK_TRUST_PROXY=1
+      - TOKRANK_PASSPHRASE=${TOKRANK_PASSPHRASE:-}
+    volumes:
+      - tokrank_data:/data
+
+volumes:
+  tokrank_data:
