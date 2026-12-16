@@ -422,6 +422,14 @@ export class TokRankDb {
     }
   }
 
+  close(): void {
+    try {
+      this.db.close();
+    } catch {
+      // ignore
+    }
+  }
+
   private mapUser(row: Record<string, any>): DbUser {
     return {
       id: row.id,

@@ -122,6 +122,7 @@ test('single-site leaderboard and Admin moderation (hide, ban, unban, delete)', 
   assert.equal(db.adminDeleteUser(admin.user.id, member.user.id), true);
   assert.equal(db.listAllUsersAdmin().length, 1);
 
+  db.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
@@ -155,6 +156,7 @@ test('password accounts prevent impersonation and device-link flow issues revoca
   assert.equal(db.revokeDevice(user.id, device.id), true);
   assert.equal(db.authenticateToken(polled.deviceToken!), null);
 
+  db.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
@@ -249,5 +251,6 @@ test('multi-PC summing, server-side cost recomputation, and anti-cheat detection
   assert.equal(db.listAnticheatFlags().length, 0);
   assert.equal(db.getSiteLeaderboard().entries.find((e) => e.username === 'bob')!.totalTokens, 0);
 
+  db.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
