@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { clientDisplayName, formatCost, formatTokens } from '../shared/format.js';
 import type { LeaderboardEntry } from '../shared/types.js';
 
@@ -157,13 +158,39 @@ export function buildPodiumSvg(input: PodiumRenderInput): string {
 </svg>`;
 }
 
+function findSystemFontFiles(): string[] {
+  const candidates = [
+    // Debian / Ubuntu (fonts-dejavu-core)
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf',
+    // Alpine fallback
+    '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/dejavu/DejaVuSansMono.ttf',
+    '/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf',
+    // macOS fallback
+    '/System/Library/Fonts/Supplemental/Arial.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+    '/System/Library/Fonts/Supplemental/Courier New.ttf',
+    '/System/Library/Fonts/Supplemental/Courier New Bold.ttf',
+  ];
+  return candidates.filter((p) => fs.existsSync(p));
+}
+
 export async function renderPodiumPng(input: PodiumRenderInput): Promise<Buffer | null> {
   try {
     const { Resvg } = await import('@resvg/resvg-js');
     const svg = buildPodiumSvg(input);
+    const fontFiles = findSystemFontFiles();
     const resvg = new Resvg(svg, {
       fitTo: { mode: 'width', value: 1200 },
-      font: { loadSystemFonts: true },
+      font: {
+        fontFiles,
+        loadSystemFonts: true,
+        defaultFontFamily: fontFiles.some((f) => f.includes('DejaVu')) ? 'DejaVu Sans' : 'Arial',
+      },
     });
     const rendered = resvg.render();
     return Buffer.from(rendered.asPng());
