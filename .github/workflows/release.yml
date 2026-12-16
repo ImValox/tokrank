@@ -122,18 +122,23 @@ jobs:
           if [[ "$TAG" != v* ]]; then
             TAG="${{ inputs.tag || 'v1.0.0' }}"
           fi
+          cat > /tmp/release-notes.md <<'EOF'
+          ### Installateurs prêts à l'emploi
+          - **macOS (Apple Silicon & Intel)** : `TokRank-macOS.dmg` — Ouvrez et glissez `TokRank.app` dans `Applications`.
+          - **Windows (10 & 11)** : `TokRank-Windows-Setup.exe` (installateur guidé) ou `TokRank-Windows-Portable.zip`.
+
+          ### Connexion rapide
+          1. Lancez **TokRank**.
+          2. Saisissez le domaine de votre serveur (ex. `tokrank.valox.dev`).
+          3. Cliquez sur **Se connecter sur le site** et autorisez votre appareil.
+          EOF
+          sed -i 's/^          //' /tmp/release-notes.md
+
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --repo "${{ github.repository }}" --clobber
           else
             gh release create "$TAG" artifacts/* \
               --repo "${{ github.repository }}" \
               --title "TokRank $TAG — macOS & Windows" \
-              --notes "### Installateurs prêts à l'emploi
-- **macOS (Apple Silicon & Intel)** : \`TokRank-macOS.dmg\` — Ouvrez et glissez \`TokRank.app\` dans \`Applications\`.
-- **Windows (10 & 11)** : \`TokRank-Windows-Setup.exe\` (installateur guidé) ou \`TokRank-Windows-Portable.zip\`.
-
-### Connexion rapide
-1. Lancez TokRank.
-2. Saisissez le domaine de votre serveur (ex. \`tokrank.valox.dev\`).
-3. Cliquez sur **Se connecter sur le site** et autorisez votre appareil."
+              --notes-file /tmp/release-notes.md
           fi
