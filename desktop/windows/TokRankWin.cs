@@ -476,11 +476,12 @@ namespace TokRankWin
                         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
                         string err = p.StandardError.ReadToEnd();
                         p.WaitForExit();
+                        int exitCode = p.ExitCode;
                         BeginInvoke((Action)(() =>
                         {
                             isSyncing = false;
                             btnSync.Enabled = true;
-                            lblLastSync.Text = p.ExitCode == 0
+                            lblLastSync.Text = exitCode == 0
                                 ? "Synchronisé à " + DateTime.Now.ToString("HH:mm")
                                 : "Erreur : " + (string.IsNullOrWhiteSpace(err) ? "Vérifiez Node.js 22+" : err.Trim());
                         }));
